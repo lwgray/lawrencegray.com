@@ -1,0 +1,41 @@
+name: Update Marcus videos
+
+# Once a day, read the YouTube feed and rewrite the video block in index.html.
+# Uploads usually land around 15:00 UTC, so this runs a little after that.
+on:
+  schedule:
+    - cron: "30 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-videos
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rewrite the video block from the feed
+        run: python3 scripts/update_videos.py
+
+      - name: Commit and publish if the block changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Marcus videos from the YouTube feed" -- index.html
+          git push
+          # A push made with the workflow's own token does not start a Pages
+          # build, so ask for one.
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds"
